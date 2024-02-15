@@ -39,6 +39,9 @@ import (
 	http "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	envoy_tcp_proxy_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/tcp_proxy/v3"
 	envoy_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
+
+	envoy_filter_http_buffer_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/buffer/v3"
+	envoy_http_connection_manager_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	"github.com/envoyproxy/go-control-plane/pkg/wellknown"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -639,6 +642,13 @@ func TestHTTPConnectionManager(t *testing.T) {
 			Name: RBACFilterName,
 			ConfigType: &http.HttpFilter_TypedConfig{
 				TypedConfig: protobuf.MustMarshalAny(&envoy_rbac_v3.RBAC{}),
+			},
+		}, {
+			Name: BufferFilterName,
+			ConfigType: &envoy_http_connection_manager_v3.HttpFilter_TypedConfig{
+				TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_buffer_v3.Buffer{
+					MaxRequestBytes: protobuf.UInt32OrNil(1000000),
+				}),
 			},
 		}, {
 			Name: "router",
@@ -1828,6 +1838,15 @@ func TestAddFilter(t *testing.T) {
 		},
 	}
 
+	bufferFilter := &envoy_http_connection_manager_v3.HttpFilter{
+		Name: BufferFilterName,
+		ConfigType: &envoy_http_connection_manager_v3.HttpFilter_TypedConfig{
+			TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_buffer_v3.Buffer{
+				MaxRequestBytes: protobuf.UInt32OrNil(1000000),
+			}),
+		},
+	}
+
 	tests := map[string]struct {
 		builder *httpConnectionManagerBuilder
 		add     *http.HttpFilter
@@ -1870,6 +1889,7 @@ func TestAddFilter(t *testing.T) {
 				localRateLimitFilter,
 				luaFilter,
 				rbacFilter,
+				bufferFilter,
 				authzFilter(),
 				routerFilter,
 			},
@@ -1889,6 +1909,7 @@ func TestAddFilter(t *testing.T) {
 				localRateLimitFilter,
 				luaFilter,
 				rbacFilter,
+				bufferFilter,
 				authzFilter("ext-auth-server.com", &dag.AuthorizationServerBufferSettings{
 					MaxRequestBytes:     10,
 					AllowPartialMessage: true,
